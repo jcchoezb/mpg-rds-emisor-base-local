@@ -1,0 +1,61 @@
+/****************************************************************************/
+/*	Archivo:		    pa_mpg_cnctc22adpv_tra_2.sp                         */
+/*	Motor de Base:		MYSQL                                               */
+/*	Base de datos:		DB_TC_ODS_EMI                                       */
+/*	Aplicacion:		    Migración CREDIMATIC                                */
+/*	Servidor: 		    AWS                                                 */
+/*	Stored procedure:	pa_mpg_cnctc22adpv_tra_2                            */
+/*	Procesamiento:		BATCH                                               */
+/*	Ult.ControlTarea:	GPR-5610                                            */
+/*	Disenado por:		Iroute (W.Aguirre)                                  */
+/*	Fecha de escritura:	29/Ago/2025                                         */
+/*	Ult.Referencia:		REF 1                                               */
+/****************************************************************************/
+/*			                  IMPORTANTE                                    */
+/*	"Este programa es parte de los paquetes bancarios propiedad de          */
+/*	BANCO BOLIVARIANO S.A.                                                  */
+/*	Su uso no autorizado queda expresamente prohibido asi como              */
+/*	cualquier alteracion o agregado hecho por alguno de sus                 */
+/*	usuarios sin el debido consentimiento por escrito de la                 */
+/*	Presidencia Ejecutiva de BANCO BOLIVARIANO o su representante."         */
+/****************************************************************************/
+/*	                          PROPOSITO:	                                */
+/* Proporciona número de afiliaciones de actividad adquirente con tarjetas  */ 
+/* de crédito de la marca VISA de EMISOR PROPIO (bines propios) en comercios*/ 
+/* afiliados a Banco Bolivariano                                            */
+/****************************************************************************/
+/*  MODIFICACIONES:                                                         */
+/****************************************************************************/
+/*  REF  FECHA        AUTOR                  RATIONAL                       */
+/*  1    29/Ago/2025  Iroute (W.Aguirre)     GPR-5610                       */
+/*       Creación inicial del procedimiento                                 */
+/****************************************************************************/
+
+USE DB_TC_ODS_EMI;
+DROP PROCEDURE IF EXISTS pa_mpg_cnctc22adpv_tra_2;
+
+DELIMITER $$
+-- NCTC000022.ADPV    # de transacciones
+                 
+CREATE DEFINER=`admin`@`%` PROCEDURE pa_mpg_cnctc22adpv_tra_2 (
+    IN e_fecha_inicio DATE,
+    IN e_fecha_fin DATE
+)
+BEGIN
+    SELECT COUNT(1) 
+    FROM DB_TC_ODS_EMI.adq_tc_m_pos_comer_mt PC
+    INNER JOIN DB_TC_ODS_EMI.adq_t_operac_diaria_oa OA
+        ON OA.oa_codent = PC.pc_codent
+        AND OA.oa_codcom = PC.pc_codcom
+        AND OA.oa_centalta = PC.pc_centalta
+        AND OA.oa_cuenta = PC.pc_cuenta
+    WHERE  PC.pc_codmar = '1' 
+        AND PC.pc_fechaaltaadq 
+			BETWEEN e_fecha_inicio 
+				AND e_fecha_fin 
+        AND PC.pc_clase = '1'
+        AND OA.oa_indlocal = '1';
+END$$
+DELIMITER ;
+
+GRANT EXECUTE ON PROCEDURE DB_TC_ODS_EMI.pa_mpg_cnctc22adpv_tra_2 TO 'admin'@'%';

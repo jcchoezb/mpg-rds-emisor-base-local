@@ -1,0 +1,130 @@
+/****************************************************************************/
+/*	Archivo:		pa_mpg_ctcodtrans.sp                             */
+/*	Motor de Base:		MYSQL                                           */
+/*	Base de datos:		db_tc_ods_emi                                   */
+/*	Aplicacion:		Migración CREDIMATIC                             */
+/*	Servidor: 		AWS                                             */
+/*	Stored procedure:	pa_mpg_ctcodtrans                               */
+/*	Procesamiento:		BATCH                                           */
+/*	Ult.ControlTarea:	GPR-5610                                        */
+/*	Disenado por:		Iroute (Stalin Consuegra)                        */
+/*	Fecha de escritura:	25/Ago/2025                                     */
+/*	Ult.Referencia:		REF 1                                           */
+/****************************************************************************/
+/*			IMPORTANTE                                            */
+/*	"Este programa es parte de los paquetes bancarios propiedad de        */
+/*	BANCO BOLIVARIANO S.A.                                                */
+/*	Su uso no autorizado queda expresamente prohibido asi como            */
+/*	cualquier alteracion o agregado hecho por alguno de sus               */
+/*	usuarios sin el debido consentimiento por escrito de la               */
+/*	Presidencia Ejecutiva de BANCO BOLIVARIANO o su representante."       */
+/****************************************************************************/
+/*	PROPOSITO:	Consulta de detalle transaccional por código de proceso  */
+/****************************************************************************/
+/*  MODIFICACIONES:                                                         */
+/****************************************************************************/
+/*  REF  FECHA        AUTOR                  RATIONAL                       */
+/*  1    25/Ago/2025 Iroute (Stalin Consuegra) GPR-5610                     */
+/*       Corrección según estándares: uso de variables internas y SIGNAL    */
+/****************************************************************************/
+
+
+USE db_tc_ods_emi;
+
+DROP PROCEDURE IF EXISTS db_tc_ods_emi.pa_mpg_ctcodtrans;
+
+DELIMITER $$
+
+CREATE DEFINER=`db_tc_ods_emi`@`%` PROCEDURE db_tc_ods_emi.pa_mpg_ctcodtrans(
+    IN e_tipo_transaccion VARCHAR(8),
+    IN e_marca INT,
+    IN e_tipo_transaccion_val INT,
+    IN e_codproceso VARCHAR(6),
+    IN e_fecha_desde DATE,
+    IN e_fecha_hasta DATE,
+    IN e_limite INT,
+    IN e_offset INT
+)
+BEGIN
+    DECLARE v_total_registros INT;
+    DECLARE v_total_paginas INT;
+    DECLARE v_limite INT;
+    DECLARE v_offset INT;
+
+    -- Ajustar límites internos
+    SET v_limite = IF(e_limite <= 0, 15, e_limite);
+    SET v_offset = IF(e_offset < 0, 0, e_offset);
+
+    IF e_tipo_transaccion = '3' THEN
+        SELECT COUNT(1) INTO v_total_registros
+        FROM emi_t_incoming
+        WHERE in_r1_cod_mar = e_marca
+          AND in_r1_tipo_tran = e_tipo_transaccion_val
+          AND in_r1_fec_oper BETWEEN e_fecha_desde AND e_fecha_hasta
+          AND in_r1_codproceso = e_codproceso;
+
+        IF v_total_registros = 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'No existen registros de entrada para los criterios especificados';
+        END IF;
+
+        SET v_total_paginas = CEIL(v_total_registros / v_limite);
+
+        SELECT v_total_registros AS total, v_total_paginas AS paginas;
+
+        SELECT in_r1_cod_mar,
+               in_r1_tipo_tran,
+               in_r1_fec_oper,
+               in_r1_num_ref,
+               in_r1_codproceso,
+               in_r1_monto
+        FROM emi_t_incoming
+        WHERE in_r1_cod_mar = e_marca
+          AND in_r1_tipo_tran = e_tipo_transaccion_val
+          AND in_r1_fec_oper BETWEEN e_fecha_desde AND e_fecha_hasta
+          AND in_r1_codproceso = e_codproceso
+        ORDER BY in_r1_fec_oper DESC
+        LIMIT v_limite OFFSET v_offset;
+
+    ELSEIF e_tipo_transaccion = '4' THEN
+        SELECT COUNT(1) INTO v_total_registros
+        FROM emi_t_outgoing
+        WHERE ou_r1_cod_mar = e_marca
+          AND ou_r1_tipo_tran = e_tipo_transaccion_val
+          AND ou_r1_fec_oper BETWEEN e_fecha_desde AND e_fecha_hasta
+          AND ou_r1_codproceso = e_codproceso;
+
+        IF v_total_registros = 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'No existen registros de salida para los criterios especificados';
+        END IF;
+
+        SET v_total_paginas = CEIL(v_total_registros / v_limite);
+
+        SELECT v_total_registros AS total, v_total_paginas AS paginas;
+
+        SELECT ou_r1_cod_mar,
+               ou_r1_tipo_tran,
+               ou_r1_fec_oper,
+               ou_r1_num_ref,
+               ou_r1_codproceso,
+               ou_r1_monto
+        FROM emi_t_outgoing
+        WHERE ou_r1_cod_mar = e_marca
+          AND ou_r1_tipo_tran = e_tipo_transaccion_val
+          AND ou_r1_fec_oper BETWEEN e_fecha_desde AND e_fecha_hasta
+          AND ou_r1_codproceso = e_codproceso
+        ORDER BY ou_r1_fec_oper DESC
+        LIMIT v_limite OFFSET v_offset;
+
+    ELSE
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Tipo de transacción inválido';
+    END IF;
+
+END $$
+
+DELIMITER ;
+
+GRANT EXECUTE ON PROCEDURE db_tc_ods_emi.pa_mpg_ctcodtrans TO 'db_tc_ods_emi'@'%';
+
